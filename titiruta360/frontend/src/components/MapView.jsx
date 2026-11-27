@@ -126,22 +126,17 @@ export default function MapView({ activeFilter, focus, onGeofenceAlert }) {
           icon={makeVehicleIcon(v.type, v.route_code)}
         >
           <Popup>
-            <div className="text-xs space-y-1 min-w-[160px]">
-              <p className="font-bold text-sm">{v.plate}</p>
-              <p className="text-slate-500">{v.company}</p>
-              <div className="flex justify-between pt-1 border-t border-slate-100">
+            <div style={{ fontSize:12, minWidth:160, fontFamily:'Inter,sans-serif' }}>
+              <p style={{ fontWeight:800, fontSize:14, color:'#0f172a', marginBottom:2 }}>{v.plate}</p>
+              <p style={{ color:'#64748b', marginBottom:6 }}>{v.company}</p>
+              <div style={{ display:'flex', justifyContent:'space-between', paddingTop:6, borderTop:'1px solid #f1f5f9', marginBottom:6 }}>
                 <span>🚀 {v.speed} km/h</span>
                 <span>👥 {v.occupancy}/{v.capacity}</span>
               </div>
-              <div className="mt-1">
-                <div className="bg-slate-100 rounded-full h-1.5 w-full">
-                  <div
-                    className="h-1.5 rounded-full"
-                    style={{ width: `${(v.occupancy/v.capacity)*100}%`, background: v.occupancy/v.capacity > 0.8 ? '#ef4444' : '#16a34a' }}
-                  />
-                </div>
-                <p className="text-slate-400 text-[10px] mt-0.5">Ocupación</p>
+              <div style={{ background:'#f1f5f9', borderRadius:20, height:6, overflow:'hidden' }}>
+                <div style={{ width:`${(v.occupancy/v.capacity)*100}%`, height:'100%', background: v.occupancy/v.capacity > 0.8 ? '#ef4444' : '#16a34a', borderRadius:20 }} />
               </div>
+              <p style={{ color:'#94a3b8', fontSize:10, marginTop:2 }}>Ocupación</p>
             </div>
           </Popup>
         </Marker>

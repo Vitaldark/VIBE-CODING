@@ -5,9 +5,9 @@ const { v4: uuidv4 } = require('uuid');
 const ROUTES_DATA = {
   airport_uros: {
     steps: [
-      { mode:'shuttle', label:'Lanzadera Aeropuerto → Plaza de Armas Puno', departure:'14:45', detail:'Sprinter Z9P-312 · Juliaca → Puno', time:'45 min', fare:6.00, note:'Sincronizada con vuelos LA, Latam y Sky' },
-      { mode:'walk',    label:'Traslado a pie — Plaza → Puerto Muelle',      departure:'15:30', detail:'700 m · 8 minutos',                 time:'8 min',  fare:0 },
-      { mode:'boat',    label:'Lancha Solar → Islas Flotantes de los Uros',  departure:'15:45', detail:'Lancha eléctrica con guía oficial', time:'25 min', fare:15.00 },
+      { mode:'shuttle', label:'Tramo 1 • Bus Lanzadera Sincronizado', departure:'14:45', detail:'Aeropuerto Juliaca (Puerta 2) → Puerto Muelle Puno · Salida 25 min post-vuelo LA2091', time:'55 min', fare:6.00, note:'Vuelo LA2091 aterrizaje 14:20' },
+      { mode:'foot',    label:'Tramo 2 • Embarque Muelle Flotante Modular', departure:'15:40', detail:'Pasarela flotante de 200m adaptada a nivel actual (-0.42m) · Control Capitanía', time:'8 min', fare:0 },
+      { mode:'boat',    label:'Tramo 3 • Lancha Ecológica Bahía Interior',  departure:'15:50', detail:'Canal navegable señalado → Islas Flotantes de los Uros (Ida y Vuelta)', time:'25 min', fare:15.00 },
     ],
     totalTime: '1h 20 min',
   },
