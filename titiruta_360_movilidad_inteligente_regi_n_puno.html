@@ -1,0 +1,2297 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TitiRuta 360 — Movilidad Inteligente Región Puno</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet.js CSS & JS via CDN (Zero API Key required) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Lucide Icons via CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            titicaca: {
+              950: '#071324',
+              900: '#0B1E38',
+              800: '#122C4F',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar and map polish */
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+    }
+
+    #puno-map {
+      height: 540px;
+      width: 100%;
+      z-index: 10;
+    }
+
+    @media (max-width: 768px) {
+      #puno-map {
+        height: 400px;
+      }
+    }
+
+    /* Custom Leaflet Popup Styling */
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px;
+      box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.22);
+      border: 1px solid #e2e8f0;
+      padding: 0;
+    }
+    .leaflet-popup-content {
+      margin: 12px 14px;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Vehicle marker transition */
+    .vehicle-marker-icon {
+      transition: transform 0.2s ease;
+    }
+    .vehicle-marker-icon:hover {
+      transform: scale(1.15);
+      z-index: 9999 !important;
+    }
+
+    /* Subtle pulse for live telemetry */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(1.6); opacity: 0; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .live-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 9999px;
+      background-color: #10b981;
+      animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    /* Print styling for Intermodal Pass */
+    @media print {
+      body * { visibility: hidden; }
+      #printable-pass, #printable-pass * { visibility: visible; }
+      #printable-pass {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased flex flex-col min-h-screen">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="bg-gradient-to-r from-titicaca-950 via-titicaca-900 to-slate-900 text-white shadow-lg border-b border-cyan-900/40 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- Upper Bar: Brand + Live Telemetry Status + Pitch Modal Button -->
+      <div class="flex flex-wrap items-center justify-between py-3 gap-3 border-b border-white/10">
+        <!-- Brand Identity -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-md shadow-cyan-500/20 shrink-0">
+            <!-- Custom SVG Logo: Titicaca Wave + Smart GPS Node -->
+            <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
+              <circle cx="12" cy="9" r="2.5" fill="currentColor" />
+              <path d="M3 19c2.5 1.5 5 1.5 7.5 0s5-1.5 7.5 0 3.5 1 4 .5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                TitiRuta <span class="text-cyan-400">360</span>
+              </h1>
+              <span class="hidden sm:inline-block text-slate-500">|</span>
+              <span class="text-xs sm:text-sm font-medium text-cyan-100/90">Región Puno</span>
+            </div>
+            <p class="text-[11px] text-slate-400 hidden sm:block">
+              Sistema Integrado de Movilidad Intermodal & Fiscalización Inteligente
+            </p>
+          </div>
+        </div>
+
+        <!-- Telemetry Status Badge & Pitch Guide Button -->
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <div class="flex items-center gap-2 bg-slate-800/90 border border-cyan-500/30 px-3 py-1.5 rounded-full text-xs font-medium text-cyan-100 shadow-inner">
+            <span class="relative flex h-2.5 w-2.5 live-pulse">
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+            </span>
+            <span>Telemetría GPS Activa <span class="text-slate-400 mx-1">•</span> <strong class="text-amber-300 font-mono">Nivel Titicaca: -0.42m</strong></span>
+          </div>
+
+          <button
+            onclick="openPitchModal()"
+            class="inline-flex items-center gap-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/40 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer"
+            title="Ver Problematización, Arquitectura y Guion de Sustentación"
+          >
+            <i data-lucide="presentation" class="w-3.5 h-3.5"></i>
+            <span>Sustentación & Arquitectura</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Lower Bar: Prominent 3-Role View Switcher (Tabs) -->
+      <nav class="flex items-center gap-2 py-2.5 overflow-x-auto no-scrollbar" aria-label="Selector de Vistas por Rol">
+        <button
+          id="tab-btn-citizen"
+          onclick="switchView('citizen')"
+          class="role-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer bg-cyan-600 text-white shadow-md shadow-cyan-950/50"
+        >
+          <i data-lucide="navigation" class="w-4 h-4"></i>
+          <span>1. App Ciudadano & Turista</span>
+        </button>
+
+        <button
+          id="tab-btn-intermodal"
+          onclick="switchView('intermodal')"
+          class="role-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer text-slate-300 hover:text-white hover:bg-white/10"
+        >
+          <i data-lucide="compass" class="w-4 h-4"></i>
+          <span>2. Corredor Intermodal & Titicaca</span>
+        </button>
+
+        <button
+          id="tab-btn-municipal"
+          onclick="switchView('municipal')"
+          class="role-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer text-slate-300 hover:text-white hover:bg-white/10"
+        >
+          <i data-lucide="shield-alert" class="w-4 h-4"></i>
+          <span>3. Centro de Control Municipal</span>
+          <span id="nav-incident-badge" class="ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-500 text-slate-950">
+            4
+          </span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== GLOBAL LIVE ALERT BANNER (Hidden until Hackathon Demo Alert triggers) ==================== -->
+  <div id="geofence-alert-banner" class="hidden bg-red-600 text-white border-b border-red-700 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 text-xs sm:text-sm font-medium">
+        <span class="p-1.5 bg-white/20 rounded-lg animate-bounce">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-200"></i>
+        </span>
+        <div>
+          <span class="font-bold uppercase tracking-wide text-amber-200">Alerta Geofence GPS en Tiempo Real:</span>
+          <span id="geofence-alert-text" class="ml-1">Unidad Z4B-782 (Línea 18) abandonó geocerca antes de subir a Alto Puno.</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          onclick="switchView('municipal')"
+          class="bg-white text-red-700 hover:bg-amber-50 px-3 py-1 rounded-lg text-xs font-bold shadow-sm transition cursor-pointer"
+        >
+          Fiscalizar en Centro de Control →
+        </button>
+        <button onclick="dismissAlertBanner()" class="text-white/80 hover:text-white p-1 cursor-pointer" aria-label="Cerrar alerta">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN CONTENT CONTAINER ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ========================================================================= -->
+    <!-- MODULE 1: APP CIUDADANO & TURISTA (DEFAULT ACTIVE VIEW)                   -->
+    <!-- ========================================================================= -->
+    <section id="view-citizen" class="space-y-6">
+      <!-- Context Header -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/90 shadow-sm">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">
+              ORDENANZA N.º 106-2026 & INDECOPI
+            </span>
+            <span class="text-xs text-slate-500">Monitoreo Urbano y Lacustre en Vivo</span>
+          </div>
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900 mt-1">
+            Mapa de Rutas Formales, Tarifario Oficial y Fiscalización Ciudadana
+          </h2>
+        </div>
+
+        <!-- Simulation & Quick View Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="sim-toggle-btn"
+            onclick="toggleSimulation()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition cursor-pointer"
+          >
+            <i id="sim-toggle-icon" data-lucide="pause" class="w-3.5 h-3.5"></i>
+            <span id="sim-toggle-text">GPS En Vivo (6 unidades)</span>
+          </button>
+
+          <button
+            onclick="focusMapArea('urban')"
+            class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+          >
+            Centro Puno
+          </button>
+          <button
+            onclick="focusMapArea('lake')"
+            class="px-3 py-2 rounded-xl text-xs font-medium bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 transition cursor-pointer"
+          >
+            Muelle & Uros
+          </button>
+          <button
+            onclick="focusMapArea('regional')"
+            class="px-3 py-2 rounded-xl text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer"
+          >
+            Vista Regional
+          </button>
+        </div>
+      </div>
+
+      <!-- Main 65% / 35% Split Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN (65% -> 8 of 12 cols): INTERACTIVE LEAFLET MAP -->
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+          <!-- Route Filter Bar -->
+          <div class="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="layers" class="w-4 h-4 text-cyan-600"></i>
+              Filtrar Corredores:
+            </span>
+            <div class="flex flex-wrap gap-1.5" id="route-filters">
+              <button
+                onclick="filterRoutes('all')"
+                data-route="all"
+                class="route-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-white transition cursor-pointer"
+              >
+                Todas (4)
+              </button>
+              <button
+                onclick="filterRoutes('L18')"
+                data-route="L18"
+                class="route-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer flex items-center gap-1.5"
+              >
+                <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                Línea 18 (Alto Puno–Salcedo)
+              </button>
+              <button
+                onclick="filterRoutes('L22')"
+                data-route="L22"
+                class="route-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer flex items-center gap-1.5"
+              >
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+                Línea 22 (Terminal–Muelle)
+              </button>
+              <button
+                onclick="filterRoutes('AERO')"
+                data-route="AERO"
+                class="route-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition cursor-pointer flex items-center gap-1.5"
+              >
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-600"></span>
+                Lanzadera Aeropuerto
+              </button>
+              <button
+                onclick="filterRoutes('LAKE')"
+                data-route="LAKE"
+                class="route-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 hover:bg-cyan-100 transition cursor-pointer flex items-center gap-1.5"
+              >
+                <span class="w-2.5 h-2.5 rounded-full bg-cyan-600"></span>
+                Ruta Lacustre Uros
+              </button>
+            </div>
+          </div>
+
+          <!-- Leaflet Map Canvas -->
+          <div class="relative">
+            <div id="puno-map"></div>
+
+            <!-- Floating Map Legend -->
+            <div class="hidden sm:block absolute bottom-3 left-3 z-[500] bg-white/95 backdrop-blur-sm p-3 rounded-xl border border-slate-200 shadow-md text-[11px] space-y-1.5 max-w-xs">
+              <div class="font-bold text-slate-800 border-b border-slate-100 pb-1">Leyenda Geográfica Puno</div>
+              <div class="flex items-center gap-2"><span class="w-3 h-1 bg-blue-600 rounded"></span><span>Línea 18: Troncal Norte-Sur</span></div>
+              <div class="flex items-center gap-2"><span class="w-3 h-1 bg-emerald-600 rounded"></span><span>Línea 22: Terminal – Puerto Muelle</span></div>
+              <div class="flex items-center gap-2"><span class="w-3 h-1 bg-amber-600 rounded"></span><span>Lanzadera Aeropuerto Juliaca</span></div>
+              <div class="flex items-center gap-2"><span class="w-3 h-0.5 border-t-2 border-dashed border-cyan-600"></span><span>Canal Lacustre Muelle – Uros</span></div>
+              <p class="text-[10px] text-slate-500 pt-0.5">Haz clic en cualquier unidad móvil para ver placa, ocupación y ETA.</p>
+            </div>
+          </div>
+
+          <!-- Live Fleet Mini-Strip below map -->
+          <div class="p-3.5 bg-slate-50 border-t border-slate-200">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-700">Unidades en Tránsito (Clic para ubicar en mapa):</span>
+              <span class="text-[11px] text-slate-500">Actualización GPS cada 1.2s</span>
+            </div>
+            <div id="live-vehicles-strip" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <!-- Populated dynamically via JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN (35% -> 4 of 12 cols): FARE CALCULATOR + CITIZEN FISCALIZATION -->
+        <div class="lg:col-span-4 space-y-6">
+
+          <!-- CARD A: CALCULADORA DE TARIFA OFICIAL (ORDENANZA 106 / INDECOPI) -->
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
+            <div class="flex items-start justify-between gap-2 mb-4">
+              <div>
+                <span class="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-cyan-700 bg-cyan-50 px-2.5 py-0.5 rounded-full">
+                  <i data-lucide="badge-check" class="w-3.5 h-3.5"></i>
+                  Tarifa Protegida
+                </span>
+                <h3 class="text-base font-bold text-slate-900 mt-1.5">
+                  Calculadora de Tarifa Oficial
+                </h3>
+                <p class="text-xs text-slate-500">Ordenanza Municipal 106 / Ley Medio Pasaje Indecopi</p>
+              </div>
+            </div>
+
+            <div class="space-y-3.5">
+              <div>
+                <label for="fare-route-select" class="block text-xs font-semibold text-slate-700 mb-1">
+                  1. Selecciona Servicio / Ruta
+                </label>
+                <select
+                  id="fare-route-select"
+                  onchange="updateFareCalculator()"
+                  class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                >
+                  <option value="urban_18">Línea 18 (Alto Puno - Centro - Salcedo)</option>
+                  <option value="urban_22">Línea 22 (Terminal Terrestre - Puerto Muelle)</option>
+                  <option value="airport">Lanzadera Aeropuerto Juliaca → Puno</option>
+                  <option value="lake_uros">Lancha Turística (Puerto Muelle → Islas Uros)</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="fare-passenger-select" class="block text-xs font-semibold text-slate-700 mb-1">
+                  2. Tipo de Pasajero
+                </label>
+                <select
+                  id="fare-passenger-select"
+                  onchange="updateFareCalculator()"
+                  class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                >
+                  <option value="adult">Adulto Urbano (S/ 1.00)</option>
+                  <option value="university">Universitario / Instituto — Medio Pasaje (S/ 0.50)</option>
+                  <option value="school">Escolar — Medio Pasaje (S/ 0.50)</option>
+                  <option value="airport_shuttle">Lanzadera Aeropuerto (S/ 6.00)</option>
+                  <option value="boat_uros">Lancha Uros Ida y Vuelta (S/ 15.00)</option>
+                </select>
+              </div>
+
+              <!-- Legal Fare Result & Overcharge Warning -->
+              <div class="rounded-xl bg-gradient-to-br from-slate-900 to-titicaca-900 text-white p-4 shadow-inner">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <p class="text-[11px] uppercase tracking-wider text-cyan-300 font-semibold">Tarifa Legal Vigente</p>
+                    <p id="fare-amount-display" class="text-3xl font-extrabold font-mono text-white mt-0.5">S/ 1.00</p>
+                    <p id="fare-desc-display" class="text-[11px] text-slate-300 mt-1">Tarifa plana urbana aprobada MPP</p>
+                  </div>
+
+                  <!-- Mini QR Digital Ticket Preview -->
+                  <div class="bg-white p-2 rounded-xl text-center shrink-0 shadow">
+                    <svg class="w-12 h-12 text-slate-900 mx-auto" viewBox="0 0 36 36" fill="currentColor">
+                      <rect x="2" y="2" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/>
+                      <rect x="5" y="5" width="4" height="4"/>
+                      <rect x="24" y="2" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/>
+                      <rect x="27" y="5" width="4" height="4"/>
+                      <rect x="2" y="24" width="10" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.5"/>
+                      <rect x="5" y="27" width="4" height="4"/>
+                      <rect x="15" y="4" width="4" height="4"/>
+                      <rect x="15" y="14" width="6" height="6"/>
+                      <rect x="24" y="16" width="4" height="4"/>
+                      <rect x="16" y="26" width="5" height="5"/>
+                      <rect x="26" y="25" width="7" height="7"/>
+                    </svg>
+                    <span id="fare-ticket-code" class="block text-[9px] font-mono font-bold text-slate-700 mt-1">ORD-106</span>
+                  </div>
+                </div>
+
+                <div id="fare-warning-box" class="mt-3 pt-2.5 border-t border-white/15 flex items-start gap-2 text-[11px] text-amber-300">
+                  <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-400"></i>
+                  <span>¡No aceptes cobros informales de <strong>S/ 1.50</strong>! Si el cobrador exige más o niega el medio pasaje, repórtalo abajo con la placa.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CARD B: FISCALIZACIÓN CIUDADANA EXPRESS (DENUNCIA EN TIEMPO REAL) -->
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <span class="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                  <i data-lucide="megaphone" class="w-3.5 h-3.5"></i>
+                  Tiempo Real • Sincronizado
+                </span>
+                <h3 class="text-base font-bold text-slate-900 mt-1.5">
+                  Fiscalización Ciudadana Express
+                </h3>
+              </div>
+            </div>
+
+            <form id="citizen-report-form" onsubmit="submitCitizenReport(event)" class="space-y-3">
+              <div>
+                <label for="report-plate-select" class="block text-xs font-semibold text-slate-700 mb-1">
+                  Selección Rápida de Unidad Activa
+                </label>
+                <select
+                  id="report-plate-select"
+                  onchange="syncPlateInput(this.value)"
+                  class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                >
+                  <option value="">-- Elegir unidad monitoreada o escribir placa --</option>
+                  <option value="Z4B-782">Z4B-782 — Línea 18 (Emp. 18 de Febrero)</option>
+                  <option value="X2M-419">X2M-419 — Línea 18 (Emp. 18 de Febrero)</option>
+                  <option value="A9K-105">A9K-105 — Línea 22 (Consorcio Línea 22)</option>
+                  <option value="V3T-890">V3T-890 — Línea 22 (Consorcio Línea 22)</option>
+                  <option value="Z9P-312">Z9P-312 — Lanzadera Aeropuerto</option>
+                  <option value="LP-2048-M">LP-2048-M — Lancha Uros</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="report-plate-input" class="block text-xs font-semibold text-slate-700 mb-1">
+                  Número de Placa / Matrícula *
+                </label>
+                <input
+                  id="report-plate-input"
+                  type="text"
+                  required
+                  placeholder="Ej. Z4B-782"
+                  maxlength="12"
+                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono uppercase font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                />
+              </div>
+
+              <div>
+                <label for="report-infraction-type" class="block text-xs font-semibold text-slate-700 mb-1">
+                  Tipo de Infracción *
+                </label>
+                <select
+                  id="report-infraction-type"
+                  required
+                  class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                >
+                  <option value="Cobro excesivo > S/ 1.00">Cobro excesivo &gt; S/ 1.00</option>
+                  <option value="Recorte de ruta (no sube a Alto Puno/Salcedo)">Recorte de ruta (no sube a Alto Puno/Salcedo)</option>
+                  <option value="Negativa de medio pasaje">Negativa de medio pasaje</option>
+                  <option value="Exceso de velocidad / Temeridad">Exceso de velocidad / Temeridad</option>
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                class="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-700 active:scale-[0.99] text-white font-bold text-xs sm:text-sm shadow-md shadow-cyan-600/20 flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <i data-lucide="send" class="w-4 h-4"></i>
+                <span>Registrar Denuncia en Centro de Control</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================================= -->
+    <!-- MODULE 2: CORREDOR INTERMODAL & TITICACA                                  -->
+    <!-- ========================================================================= -->
+    <section id="view-intermodal" class="hidden space-y-6">
+      <!-- Top KPI Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3.5">
+          <div class="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
+            <i data-lucide="anchor" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <p class="text-xs font-medium text-slate-500">Estado Puerto Muelle</p>
+            <p class="text-sm font-bold text-slate-900 mt-0.5">Operativo - Muelle Flotante Activo</p>
+            <span class="inline-block mt-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+              Extensión modular 200m OK
+            </span>
+          </div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3.5">
+          <div class="p-2.5 rounded-xl bg-cyan-50 text-cyan-600 shrink-0">
+            <i data-lucide="waves" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <p class="text-xs font-medium text-slate-500">Nivel del Lago Titicaca</p>
+            <p class="text-sm font-bold font-mono text-slate-900 mt-0.5">3,809.58 msnm / -0.42m</p>
+            <span class="inline-block mt-1 text-[11px] font-semibold text-cyan-700 bg-cyan-50 px-2 py-0.5 rounded-md">
+              Calado seguro: 2.8m en canal
+            </span>
+          </div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3.5">
+          <div class="p-2.5 rounded-xl bg-blue-50 text-blue-600 shrink-0">
+            <i data-lucide="wind" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <p class="text-xs font-medium text-slate-500">Viento en Bahía Interior</p>
+            <p class="text-sm font-bold text-slate-900 mt-0.5">11 nudos - Navegación Segura</p>
+            <span class="inline-block mt-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
+              Bandera Verde • Capitanía Puno
+            </span>
+          </div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3.5">
+          <div class="p-2.5 rounded-xl bg-amber-50 text-amber-600 shrink-0">
+            <i data-lucide="plane-landing" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <p class="text-xs font-medium text-slate-500">Próximo Vuelo Juliaca</p>
+            <p class="text-sm font-bold font-mono text-slate-900 mt-0.5">LA2091 - Aterriza 14:20</p>
+            <span class="inline-block mt-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">
+              Lanzadera sale 14:45 (Puerta 2)
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Door-to-Door Intermodal Planner -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-5 border-b border-slate-100">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-cyan-700">Conectividad Aeropuerto – Ciudad – Lago – Circuitos</span>
+            <h2 class="text-xl font-bold text-slate-900 mt-0.5">Planificador Intermodal Puerta a Puerta</h2>
+            <p class="text-xs sm:text-sm text-slate-500">
+              Articula vuelos en Juliaca, lanzaderas formales, puerto flotante y rutas alimentadoras hacia los circuitos Quechua y Aymara.
+            </p>
+          </div>
+        </div>
+
+        <!-- Planner Controls -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 mt-5 items-end">
+          <div class="md:col-span-4">
+            <label for="intermodal-origin" class="block text-xs font-bold text-slate-700 mb-1.5">
+              Punto de Origen
+            </label>
+            <select
+              id="intermodal-origin"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+            >
+              <option value="airport">Aeropuerto Inca Manco Cápac (Juliaca)</option>
+              <option value="terminal">Terminal Terrestre Puno</option>
+              <option value="plaza">Plaza de Armas Puno</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-4">
+            <label for="intermodal-dest" class="block text-xs font-bold text-slate-700 mb-1.5">
+              Destino Turístico / Circuito
+            </label>
+            <select
+              id="intermodal-dest"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+            >
+              <option value="uros">Islas Flotantes de los Uros</option>
+              <option value="sillustani">Complejo Arqueológico Sillustani</option>
+              <option value="chucuito">Chucuito - Templo de la Fertilidad</option>
+              <option value="capachica">Península de Capachica / Llachón</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <label for="intermodal-pax" class="block text-xs font-bold text-slate-700 mb-1.5">
+              Pasajeros
+            </label>
+            <select
+              id="intermodal-pax"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+            >
+              <option value="1">1 Pasajero</option>
+              <option value="2" selected>2 Pasajeros</option>
+              <option value="3">3 Pasajeros</option>
+              <option value="4">4 Pasajeros</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <button
+              onclick="calculateIntermodalRoute()"
+              class="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-sm shadow-md shadow-cyan-600/20 flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <i data-lucide="route" class="w-4 h-4"></i>
+              <span>Calcular Ruta</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Integrated Route Result Timeline -->
+        <div id="intermodal-result-container" class="mt-6 pt-6 border-t border-slate-200">
+          <!-- Populated dynamically via JS on load and on click -->
+        </div>
+      </div>
+
+      <!-- Bottom Grid: Live Dispatch Board for Titicaca Boats & Shuttles -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Tablero de Salidas Sincronizadas — Puerto Flotante & Lanzaderas</h3>
+            <p class="text-xs text-slate-500">Disponibilidad de asientos en tiempo real y sincronización aérea/lacustre</p>
+          </div>
+          <span class="px-3 py-1 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200">
+            Boletería Única Digital Activa
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-3 px-4">Unidad / Embarcación</th>
+                <th class="py-3 px-4">Corredor Intermodal</th>
+                <th class="py-3 px-4">Salida</th>
+                <th class="py-3 px-4">Sincronización</th>
+                <th class="py-3 px-4">Tarifa Oficial</th>
+                <th class="py-3 px-4">Cupos Libres</th>
+                <th class="py-3 px-4 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="intermodal-schedule-body" class="divide-y divide-slate-100 text-xs sm:text-sm">
+              <!-- Populated dynamically via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================================= -->
+    <!-- MODULE 3: CENTRO DE CONTROL MUNICIPAL (GERENCIA TRANSPORTES & DIRCETUR)   -->
+    <!-- ========================================================================= -->
+    <section id="view-municipal" class="hidden space-y-6">
+      <!-- Executive KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">Unidades Monitoreadas GPS</span>
+            <span class="p-2 rounded-lg bg-cyan-50 text-cyan-600"><i data-lucide="satellite" class="w-4 h-4"></i></span>
+          </div>
+          <p class="text-2xl font-extrabold text-slate-900 mt-2">94%</p>
+          <p class="text-xs text-emerald-600 font-semibold mt-1">47 / 50 unidades transmitiendo</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">Cumplimiento Ruta Periférica</span>
+            <span class="p-2 rounded-lg bg-blue-50 text-blue-600"><i data-lucide="map-pin" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpi-peripheral-compliance" class="text-2xl font-extrabold text-slate-900 mt-2">82%</p>
+          <p class="text-xs text-slate-500 mt-1">Cobertura Alto Puno & Salcedo</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">Denuncias Ciudadanas Hoy</span>
+            <span class="p-2 rounded-lg bg-amber-50 text-amber-600"><i data-lucide="alert-octagon" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpi-total-reports" class="text-2xl font-extrabold text-slate-900 mt-2">4</p>
+          <p id="kpi-pending-reports" class="text-xs text-amber-700 font-semibold mt-1">3 pendientes de acta</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">Tiempo Promedio de Viaje</span>
+            <span class="p-2 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="timer" class="w-4 h-4"></i></span>
+          </div>
+          <p class="text-2xl font-extrabold text-emerald-600 mt-2">-18%</p>
+          <p class="text-xs text-slate-500 mt-1">Optimizado en eje Av. La Torre / Sol</p>
+        </div>
+      </div>
+
+      <!-- Live Incident & Fiscalization Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-base font-bold text-slate-900">Bandeja en Vivo de Fiscalización e Infracciones (Ord. 106-2026)</h3>
+              <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-50 text-red-700 border border-red-200">
+                En Vivo
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Sincronizado con denuncias ciudadanas y alertas automáticas de geocerca GPS
+            </p>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button onclick="filterIncidents('all')" id="inc-filter-all" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-white cursor-pointer">
+              Todas
+            </button>
+            <button onclick="filterIncidents('Pendiente')" id="inc-filter-pending" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
+              Pendientes
+            </button>
+            <button onclick="filterIncidents('Acta Emitida')" id="inc-filter-sanctioned" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
+              Acta Emitida
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-3 px-4">Ticket ID</th>
+                <th class="py-3 px-4">Hora</th>
+                <th class="py-3 px-4">Placa</th>
+                <th class="py-3 px-4">Ruta / Empresa</th>
+                <th class="py-3 px-4">Tipo de Infracción</th>
+                <th class="py-3 px-4">Estado</th>
+                <th class="py-3 px-4 text-right">Fiscalización</th>
+              </tr>
+            </thead>
+            <tbody id="municipal-incidents-body" class="divide-y divide-slate-100 text-xs sm:text-sm">
+              <!-- Populated dynamically via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Fleet Telemetry Compliance + Chart.js Analytics Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Fleet Telemetry & Route Compliance Panel (5 cols) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Telemetría de Flota y Adherencia a Ruta</h3>
+            <p class="text-xs text-slate-500 mb-4">Control de cumplimiento de paraderos y recorrido completo</p>
+
+            <div id="fleet-compliance-list" class="space-y-4">
+              <!-- Populated dynamically via JS -->
+            </div>
+          </div>
+
+          <div class="mt-5 pt-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
+            <span>Protocolo GTFS-RT / GPS AVL</span>
+            <span class="font-semibold text-cyan-700">Latencia promedio: 1.1s</span>
+          </div>
+        </div>
+
+        <!-- Chart.js Analytics Section (7 cols) -->
+        <div class="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h4 class="text-sm font-bold text-slate-900 mb-1">Incidencias Reportadas por Tipo</h4>
+            <p class="text-[11px] text-slate-500 mb-3">Últimos 7 días + reportes en vivo</p>
+            <div class="relative h-60">
+              <canvas id="incidentsBarChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h4 class="text-sm font-bold text-slate-900 mb-1">Demanda Horaria Urbano vs. Turístico</h4>
+            <p class="text-[11px] text-slate-500 mb-3">Pasajeros/hora en ejes Puno – Titicaca</p>
+            <div class="relative h-60">
+              <canvas id="demandLineChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOOTER WITH HACKATHON DEMO TRIGGER ==================== -->
+  <footer class="bg-slate-900 text-slate-300 border-t border-slate-800 mt-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="text-xs text-center sm:text-left">
+        <p class="font-semibold text-white">
+          TitiRuta 360 — Plataforma de Movilidad Inteligente & Fiscalización Regional (Puno, Perú)
+        </p>
+        <p class="text-slate-400 mt-0.5">
+          Prototipo Funcional Ingeniería de Sistemas • Integración Ordenanza 106-2026, Indecopi, DIRCETUR & Muelle Titicaca
+        </p>
+      </div>
+
+      <!-- Hackathon Demo Button -->
+      <button
+        onclick="triggerHackathonDemoAlert()"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/20 transition cursor-pointer shrink-0"
+      >
+        <i data-lucide="zap" class="w-4 h-4"></i>
+        <span>Modo Demo Hackathon: Simular Alerta Alto Puno</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL 1: INTERMODAL QR PASS ==================== -->
+  <div id="intermodal-pass-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="printable-pass" class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="bg-gradient-to-r from-titicaca-900 to-cyan-800 text-white p-5 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-widest text-cyan-300">Pase Único Intermodal • Región Puno</span>
+          <h3 class="text-lg font-extrabold mt-0.5">TitiRuta 360 Boarding Pass</h3>
+        </div>
+        <button onclick="closePassModal()" class="text-white/80 hover:text-white p-1.5 rounded-lg bg-white/10 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-dashed border-slate-300 pb-4">
+          <div>
+            <p class="text-[11px] text-slate-500 uppercase font-semibold">Código de Reserva</p>
+            <p id="pass-code" class="text-xl font-mono font-extrabold text-slate-900">TR360-8841</p>
+          </div>
+          <div class="text-right">
+            <p class="text-[11px] text-slate-500 uppercase font-semibold">Pasajeros</p>
+            <p id="pass-pax" class="text-base font-bold text-cyan-700">2 Adultos</p>
+          </div>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <div>
+            <span class="text-slate-400 font-semibold block">ORIGEN:</span>
+            <span id="pass-origin" class="text-sm font-bold text-slate-800">Aeropuerto Inca Manco Cápac (Juliaca)</span>
+          </div>
+          <div>
+            <span class="text-slate-400 font-semibold block">DESTINO FINAL:</span>
+            <span id="pass-dest" class="text-sm font-bold text-slate-800">Islas Flotantes de los Uros</span>
+          </div>
+          <div class="pt-1 flex justify-between text-slate-600">
+            <span>Duración estimada: <strong id="pass-duration" class="text-slate-900">1h 45m</strong></span>
+            <span>Tarifa Unificada: <strong id="pass-price" class="text-emerald-700">S/ 42.00</strong></span>
+          </div>
+        </div>
+
+        <!-- Generated Crisp SVG QR Code -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col items-center">
+          <svg class="w-32 h-32 text-slate-900" viewBox="0 0 42 42" fill="currentColor">
+            <rect x="2" y="2" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/>
+            <rect x="5" y="5" width="5" height="5"/>
+            <rect x="29" y="2" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/>
+            <rect x="32" y="5" width="5" height="5"/>
+            <rect x="2" y="29" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/>
+            <rect x="5" y="32" width="5" height="5"/>
+            <rect x="16" y="3" width="3" height="3"/>
+            <rect x="22" y="5" width="4" height="4"/>
+            <rect x="16" y="10" width="6" height="3"/>
+            <rect x="4" y="16" width="5" height="4"/>
+            <rect x="12" y="16" width="8" height="8" rx="1"/>
+            <rect x="23" y="15" width="4" height="5"/>
+            <rect x="31" y="17" width="7" height="4"/>
+            <rect x="16" y="28" width="4" height="4"/>
+            <rect x="23" y="25" width="6" height="6"/>
+            <rect x="32" y="27" width="6" height="4"/>
+            <rect x="29" y="34" width="9" height="4"/>
+          </svg>
+          <p class="text-[11px] font-mono text-slate-500 mt-2">Válido en Lanzadera + Muelle Flotante Puno</p>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button
+            onclick="window.print()"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            <span>Imprimir / PDF</span>
+          </button>
+          <button
+            onclick="closePassModal()"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs transition cursor-pointer"
+          >
+            Listo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: SUSTENTACIÓN & ARQUITECTURA (JURADO HACKATHON) ==================== -->
+  <div id="pitch-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
+      <div class="sticky top-0 z-10 bg-titicaca-900 text-white px-6 py-4 flex items-center justify-between border-b border-white/10">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Documentación Técnica • Concurso Vibe Coding</span>
+          <h3 class="text-lg sm:text-xl font-extrabold">Problematización, Arquitectura de Sistemas & Guion de Pitch</h3>
+        </div>
+        <button onclick="closePitchModal()" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-6 text-sm text-slate-700">
+        <!-- 1. Problematización -->
+        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200">
+          <h4 class="text-base font-extrabold text-slate-900 flex items-center gap-2 mb-3">
+            <span class="w-6 h-6 rounded-lg bg-red-100 text-red-700 flex items-center justify-center text-xs font-bold">1</span>
+            Problematización Actual del Transporte en Puno
+          </h4>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+              <strong class="text-slate-900 block mb-1">A. Informalidad Tarifaria y Medio Pasaje</strong>
+              Cobros arbitrarios de S/ 1.50 frente a la tarifa oficial de S/ 1.00 (Ordenanza 106-2026) y negativa sistemática del medio pasaje universitario/escolar (sancionado por Indecopi).
+            </div>
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+              <strong class="text-slate-900 block mb-1">B. Recorte de Rutas Periféricas</strong>
+              Unidades urbanas abandonan su recorrido antes de llegar a zonas altas o extremas como <strong>Alto Puno</strong> y <strong>Salcedo</strong> en horas punta por falta de trazabilidad GPS.
+            </div>
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+              <strong class="text-slate-900 block mb-1">C. Vulnerabilidad Lacustre en el Titicaca</strong>
+              El descenso hídrico (-0.42m) afecta el embarque tradicional en el Puerto Muelle, exigiendo monitoreo batimétrico/meteorológico y operación de muelle flotante.
+            </div>
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+              <strong class="text-slate-900 block mb-1">D. Desconexión Intermodal Turística</strong>
+              Falta de articulación horaria y tarifaria entre el Aeropuerto de Juliaca, Puno ciudad, el Puerto Muelle y circuitos como Uros, Sillustani, Chucuito y Capachica.
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Arquitectura de Ingeniería de Sistemas -->
+        <div class="bg-cyan-50/60 p-5 rounded-2xl border border-cyan-200">
+          <h4 class="text-base font-extrabold text-slate-900 flex items-center gap-2 mb-3">
+            <span class="w-6 h-6 rounded-lg bg-cyan-600 text-white flex items-center justify-center text-xs font-bold">2</span>
+            Arquitectura de Software & Telemetría (TitiRuta 360)
+          </h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="bg-white p-3.5 rounded-xl border border-cyan-100">
+              <span class="font-bold text-cyan-800 block mb-1">Capa IoT & Geocercas (GTFS-RT)</span>
+              Ingesta de coordenadas GPS de flota urbana y embarcaciones. Detección automática de desvío de ruta (Geofencing) en Alto Puno y Salcedo.
+            </div>
+            <div class="bg-white p-3.5 rounded-xl border border-cyan-100">
+              <span class="font-bold text-cyan-800 block mb-1">Motor Intermodal & Tarifario</span>
+              Cálculo determinístico de tarifas oficiales (Ord. 106) y sincronización de ventanas de transbordo Aeropuerto Juliaca – Muelle Flotante.
+            </div>
+            <div class="bg-white p-3.5 rounded-xl border border-cyan-100">
+              <span class="font-bold text-cyan-800 block mb-1">GovTech Analytics & Fiscalización</span>
+              Crowdsourcing ciudadano vinculado por placa con emisión inmediata de actas electrónicas para la Gerencia de Transportes y DIRCETUR.
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Guion de Sustentación de 2 Minutos -->
+        <div class="bg-amber-50/70 p-5 rounded-2xl border border-amber-200">
+          <h4 class="text-base font-extrabold text-slate-900 flex items-center gap-2 mb-2">
+            <span class="w-6 h-6 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center text-xs font-bold">3</span>
+            Guion de Demostración en Vivo (2 Minutos ante el Jurado)
+          </h4>
+          <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-800">
+            <li><strong>Hook (20s):</strong> "En Puno el transporte falla por dos frentes: el ciudadano sufre cobros de S/ 1.50 y recorte de rutas en Alto Puno, y el turista pierde tiempo entre Juliaca, el muelle afectado por la baja del lago y los circuitos."</li>
+            <li><strong>Módulo 1 (40s):</strong> Muestra el mapa en vivo, calcula el medio pasaje universitario (S/ 0.50) y envía una denuncia ciudadana en vivo con una placa.</li>
+            <li><strong>Módulo 2 (30s):</strong> Cambia a <em>Corredor Intermodal</em>, planifica Aeropuerto Juliaca → Islas de los Uros y genera el Pase Único QR.</li>
+            <li><strong>Clímax Demo (30s):</strong> Haz clic en el botón naranja inferior <strong>"Modo Demo Hackathon: Simular Alerta Alto Puno"</strong>, salta al <em>Centro de Control Municipal</em> y emite el acta sancionadora en tiempo real frente al jurado.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ==================== APPLICATION LOGIC (JAVASCRIPT) ==================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. GLOBAL APPLICATION STATE (Single Source of Truth)
+    // -------------------------------------------------------------------------
+    const appState = {
+      activeTab: 'citizen',
+      simulationRunning: true,
+      activeRouteFilter: 'all',
+      incidentFilter: 'all',
+      peripheralCompliance: 82,
+      map: null,
+      routeLayers: {},
+      vehicleMarkers: {},
+      charts: {
+        bar: null,
+        line: null
+      },
+      // Pre-populated realistic Puno infractions
+      incidents: [
+        {
+          id: 'DEN-2026-412',
+          time: '13:18',
+          plate: 'Z4B-782',
+          route: 'Línea 18 • Emp. 18 de Febrero',
+          type: 'Recorte de ruta (no sube a Alto Puno/Salcedo)',
+          status: 'Pendiente'
+        },
+        {
+          id: 'DEN-2026-411',
+          time: '12:45',
+          plate: 'A9K-105',
+          route: 'Línea 22 • Consorcio Línea 22',
+          type: 'Cobro excesivo > S/ 1.00',
+          status: 'Pendiente'
+        },
+        {
+          id: 'DEN-2026-409',
+          time: '11:30',
+          plate: 'X2M-419',
+          route: 'Línea 18 • Emp. 18 de Febrero',
+          type: 'Negativa de medio pasaje',
+          status: 'Acta Emitida'
+        },
+        {
+          id: 'DEN-2026-405',
+          time: '10:12',
+          plate: 'V3T-890',
+          route: 'Línea 22 • Consorcio Línea 22',
+          type: 'Exceso de velocidad / Temeridad',
+          status: 'Pendiente'
+        }
+      ],
+      // Fleet Telemetry Companies
+      fleets: [
+        {
+          name: 'Empresa 18 de Febrero (Línea 18)',
+          gpsSignal: 'Óptima (98%)',
+          adherence: 76,
+          activeUnits: '16 / 18',
+          color: 'bg-blue-600'
+        },
+        {
+          name: 'Consorcio Línea 22 (Eje Muelle)',
+          gpsSignal: 'Estable (95%)',
+          adherence: 88,
+          activeUnits: '14 / 15',
+          color: 'bg-emerald-600'
+        },
+        {
+          name: 'Turismo Titicaca Express (Lanzadera)',
+          gpsSignal: 'Óptima (100%)',
+          adherence: 99,
+          activeUnits: '8 / 8',
+          color: 'bg-amber-500'
+        },
+        {
+          name: 'Asociación Lacustre Uros–Taquile',
+          gpsSignal: 'Satelital (94%)',
+          adherence: 94,
+          activeUnits: '9 / 9',
+          color: 'bg-cyan-600'
+        }
+      ],
+      // Intermodal Departure Board
+      schedules: [
+        {
+          id: 'SCH-01',
+          unit: 'Sprinter Z9P-312',
+          corridor: 'Aeropuerto Juliaca → Plaza Puno → Muelle',
+          time: '14:45',
+          sync: 'Vuelo LA2091 (14:20)',
+          fare: 'S/ 6.00',
+          seats: 7
+        },
+        {
+          id: 'SCH-02',
+          unit: 'Lancha Solar "Inti Titicaca"',
+          corridor: 'Muelle Flotante Puno → Islas Uros',
+          time: '15:15',
+          sync: 'Conexión Lanzadera 14:45',
+          fare: 'S/ 15.00',
+          seats: 12
+        },
+        {
+          id: 'SCH-03',
+          unit: 'Bus Turístico "Chullpa Express"',
+          corridor: 'Plaza de Armas Puno → Sillustani',
+          time: '15:30',
+          sync: 'Circuito Quechua Tarde',
+          fare: 'S/ 12.00',
+          seats: 9
+        },
+        {
+          id: 'SCH-04',
+          unit: 'Van Alimentadora "Aymara Sur"',
+          corridor: 'Terminal Terrestre → Chucuito / Aramu Muru',
+          time: '16:00',
+          sync: 'Frecuencia Regular',
+          fare: 'S/ 8.00',
+          seats: 5
+        }
+      ]
+    };
+
+    // -------------------------------------------------------------------------
+    // 2. GEOGRAPHIC DATA: PUNO LANDMARKS, POLYLINES & LIVE VEHICLES
+    // -------------------------------------------------------------------------
+    const punoLandmarks = [
+      {
+        name: 'Plaza de Armas Puno',
+        coords: [-15.8402, -70.0219],
+        type: 'Nodo Central Urbano',
+        desc: 'Punto de intercambio Línea 18, Línea 22 y Lanzadera Aeropuerto.'
+      },
+      {
+        name: 'Puerto Muelle Puno',
+        coords: [-15.8365, -70.0135],
+        type: 'Nodo Intermodal Lacustre',
+        desc: 'Muelle flotante operativo (200m) ante descenso de nivel del Titicaca (-0.42m).'
+      },
+      {
+        name: 'Terminal Terrestre Puno',
+        coords: [-15.8475, -70.0165],
+        type: 'Nodo Interprovincial',
+        desc: 'Conexión directa con Línea 22 hacia el Puerto Muelle.'
+      },
+      {
+        name: 'Alto Puno',
+        coords: [-15.8150, -70.0380],
+        type: 'Zona Periférica Norte',
+        desc: 'Geocerca crítica de fiscalización de cumplimiento de ruta (Línea 18).'
+      },
+      {
+        name: 'Salcedo / UNA Puno',
+        coords: [-15.8750, -69.9980],
+        type: 'Zona Periférica Sur / Universitaria',
+        desc: 'Alta demanda de Medio Pasaje universitario (S/ 0.50).'
+      },
+      {
+        name: 'Islas Flotantes de los Uros',
+        coords: [-15.8200, -69.9720],
+        type: 'Destino Turístico Lacustre',
+        desc: 'A 25 min desde el Muelle Flotante de Puno.'
+      },
+      {
+        name: 'Chucuito',
+        coords: [-15.8930, -69.8890],
+        type: 'Corredor Turístico Aymara',
+        desc: 'Templo de la Fertilidad (Inca Uyo) • Ruta alimentadora sur.'
+      },
+      {
+        name: 'Sillustani',
+        coords: [-15.7215, -70.1580],
+        type: 'Corredor Turístico Quechua',
+        desc: 'Complejo Arqueológico y Laguna Umayo • Conexión ruta Juliaca-Puno.'
+      }
+    ];
+
+    const transitRoutes = {
+      L18: {
+        id: 'L18',
+        name: 'Línea 18 (Alto Puno - Centro - Salcedo)',
+        company: 'Emp. 18 de Febrero',
+        color: '#2563eb',
+        dashed: false,
+        path: [
+          [-15.8150, -70.0380],
+          [-15.8235, -70.0310],
+          [-15.8330, -70.0255],
+          [-15.8402, -70.0219],
+          [-15.8490, -70.0175],
+          [-15.8620, -70.0080],
+          [-15.8750, -69.9980]
+        ]
+      },
+      L22: {
+        id: 'L22',
+        name: 'Línea 22 (Terminal Terrestre - Av. La Torre - Puerto Muelle)',
+        company: 'Consorcio Línea 22',
+        color: '#059669',
+        dashed: false,
+        path: [
+          [-15.8475, -70.0165],
+          [-15.8442, -70.0200],
+          [-15.8402, -70.0219],
+          [-15.8378, -70.0180],
+          [-15.8365, -70.0135]
+        ]
+      },
+      AERO: {
+        id: 'AERO',
+        name: 'Lanzadera Aeropuerto (Juliaca -> Plaza Puno -> Puerto Muelle)',
+        company: 'Turismo Titicaca Express',
+        color: '#d97706',
+        dashed: false,
+        path: [
+          [-15.7920, -70.0520],
+          [-15.8150, -70.0380],
+          [-15.8315, -70.0265],
+          [-15.8402, -70.0219],
+          [-15.8365, -70.0135]
+        ]
+      },
+      LAKE: {
+        id: 'LAKE',
+        name: 'Ruta Lacustre Turística (Puerto Muelle -> Islas Uros -> Taquile)',
+        company: 'Asoc. Lancheros Uros',
+        color: '#0891b2',
+        dashed: true,
+        path: [
+          [-15.8365, -70.0135],
+          [-15.8315, -69.9990],
+          [-15.8255, -69.9855],
+          [-15.8200, -69.9720],
+          [-15.8130, -69.9400]
+        ]
+      }
+    };
+
+    // 6 Live Moving Vehicles
+    const liveVehicles = [
+      {
+        plate: 'Z4B-782',
+        routeId: 'L18',
+        type: 'Combi',
+        company: 'Emp. 18 de Febrero',
+        occupancy: 85,
+        speed: 34,
+        nextStop: 'Plaza de Armas (3 min)',
+        segIdx: 1,
+        progress: 0.2,
+        dir: 1,
+        color: '#2563eb'
+      },
+      {
+        plate: 'X2M-419',
+        routeId: 'L18',
+        type: 'Combi',
+        company: 'Emp. 18 de Febrero',
+        occupancy: 62,
+        speed: 38,
+        nextStop: 'Salcedo / UNA Puno (4 min)',
+        segIdx: 4,
+        progress: 0.5,
+        dir: 1,
+        color: '#2563eb'
+      },
+      {
+        plate: 'A9K-105',
+        routeId: 'L22',
+        type: 'Microbús',
+        company: 'Consorcio Línea 22',
+        occupancy: 74,
+        speed: 29,
+        nextStop: 'Av. La Torre (2 min)',
+        segIdx: 2,
+        progress: 0.3,
+        dir: 1,
+        color: '#059669'
+      },
+      {
+        plate: 'V3T-890',
+        routeId: 'L22',
+        type: 'Microbús',
+        company: 'Consorcio Línea 22',
+        occupancy: 50,
+        speed: 31,
+        nextStop: 'Terminal Terrestre (3 min)',
+        segIdx: 3,
+        progress: 0.7,
+        dir: -1,
+        color: '#059669'
+      },
+      {
+        plate: 'Z9P-312',
+        routeId: 'AERO',
+        type: 'Sprinter Shuttle',
+        company: 'Turismo Titicaca Express',
+        occupancy: 78,
+        speed: 46,
+        nextStop: 'Puerto Muelle Puno (5 min)',
+        segIdx: 2,
+        progress: 0.4,
+        dir: 1,
+        color: '#d97706'
+      },
+      {
+        plate: 'LP-2048-M',
+        routeId: 'LAKE',
+        type: 'Lancha Ecológica',
+        company: 'Asoc. Lancheros Uros',
+        occupancy: 90,
+        speed: 22,
+        nextStop: 'Islas Flotantes Uros (8 min)',
+        segIdx: 1,
+        progress: 0.6,
+        dir: 1,
+        color: '#0891b2'
+      }
+    ];
+
+    // -------------------------------------------------------------------------
+    // 3. INITIALIZATION ON WINDOW LOAD
+    // -------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      initLeafletMap();
+      renderLiveVehiclesStrip();
+      updateFareCalculator();
+      calculateIntermodalRoute();
+      renderIntermodalSchedule();
+      renderMunicipalIncidents();
+      renderFleetCompliance();
+      updateMunicipalKPIs();
+      startTelemetrySimulation();
+    });
+
+    // -------------------------------------------------------------------------
+    // 4. LEAFLET MAP & REAL-TIME GPS SIMULATION
+    // -------------------------------------------------------------------------
+    function initLeafletMap() {
+      // Center on Plaza de Armas Puno [-15.8402, -70.0219], zoom 13
+      const map = L.map('puno-map', {
+        center: [-15.8402, -70.0219],
+        zoom: 13,
+        zoomControl: true
+      });
+      appState.map = map;
+
+      // Clean CartoDB Positron tile layer (Zero API key required)
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO | TitiRuta 360 Puno',
+        subdomains: 'abcd',
+        maxZoom: 19
+      }).addTo(map);
+
+      // Plot Landmarks
+      punoLandmarks.forEach(lm => {
+        const isLake = lm.type.includes('Lacustre');
+        const badgeColor = isLake ? '#0891b2' : '#0f172a';
+        const iconHtml = `
+          <div style="background:${badgeColor}; color:white; width:26px; height:26px; border-radius:9999px; display:flex; align-items:center; justify-content:center; border:2.5px solid white; box-shadow:0 3px 10px rgba(0,0,0,0.28); font-size:11px; font-weight:800;">
+            ${isLake ? '⚓' : '📍'}
+          </div>
+        `;
+        const marker = L.marker(lm.coords, {
+          icon: L.divIcon({
+            html: iconHtml,
+            className: '',
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          })
+        }).addTo(map);
+
+        marker.bindPopup(`
+          <div class="min-w-[190px]">
+            <span class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 mb-1">${lm.type}</span>
+            <h4 class="font-bold text-slate-900 text-sm">${lm.name}</h4>
+            <p class="text-xs text-slate-600 mt-1">${lm.desc}</p>
+          </div>
+        `);
+      });
+
+      // Draw Route Polylines
+      Object.values(transitRoutes).forEach(route => {
+        const poly = L.polyline(route.path, {
+          color: route.color,
+          weight: route.dashed ? 4 : 5,
+          opacity: 0.85,
+          dashArray: route.dashed ? '9, 9' : null,
+          lineJoin: 'round'
+        }).addTo(map);
+
+        poly.bindTooltip(route.name, { sticky: true });
+        appState.routeLayers[route.id] = poly;
+      });
+
+      // Create Moving Vehicle Markers
+      liveVehicles.forEach(veh => {
+        const pos = getInterpolatedPosition(veh);
+        const icon = createVehicleLeafletIcon(veh);
+        const marker = L.marker(pos, { icon }).addTo(map);
+        marker.bindPopup(buildVehiclePopupHTML(veh));
+        appState.vehicleMarkers[veh.plate] = marker;
+      });
+    }
+
+    function createVehicleLeafletIcon(veh) {
+      const emoji = veh.routeId === 'LAKE' ? '🚤' : (veh.routeId === 'AERO' ? '🚐' : '🚌');
+      const html = `
+        <div class="vehicle-marker-icon" style="display:flex; flex-direction:column; align-items:center;">
+          <div style="background:${veh.color}; color:white; padding:2px 6px; border-radius:8px; font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:700; border:2px solid white; box-shadow:0 4px 10px rgba(0,0,0,0.3); white-space:nowrap;">
+            ${emoji} ${veh.plate}
+          </div>
+        </div>
+      `;
+      return L.divIcon({
+        html,
+        className: '',
+        iconSize: [78, 28],
+        iconAnchor: [39, 14]
+      });
+    }
+
+    function buildVehiclePopupHTML(veh) {
+      const routeObj = transitRoutes[veh.routeId];
+      const occColor = veh.occupancy > 80 ? 'bg-amber-500' : 'bg-emerald-500';
+      return `
+        <div class="min-w-[220px] space-y-2">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <span class="font-mono font-extrabold text-sm text-slate-900">${veh.plate}</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style="background:${veh.color}">${veh.type}</span>
+          </div>
+          <div class="text-xs space-y-1 text-slate-700">
+            <p><strong>Empresa:</strong> ${veh.company}</p>
+            <p><strong>Ruta:</strong> ${routeObj.name.split('(')[0]}</p>
+            <p><strong>Velocidad GPS:</strong> <span class="font-mono font-bold text-slate-900">${veh.speed} km/h</span></p>
+            <p><strong>Próxima parada:</strong> ${veh.nextStop}</p>
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span>Ocupación</span>
+                <span class="font-bold">${veh.occupancy}%</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <div class="${occColor} h-full" style="width:${veh.occupancy}%"></div>
+              </div>
+            </div>
+          </div>
+          <button
+            onclick="quickReportVehicle('${veh.plate}')"
+            class="w-full mt-1 py-1.5 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold transition cursor-pointer"
+          >
+            ⚠️ Reportar esta unidad
+          </button>
+        </div>
+      `;
+    }
+
+    function getInterpolatedPosition(veh) {
+      const path = transitRoutes[veh.routeId].path;
+      const p1 = path[veh.segIdx];
+      const p2 = path[veh.segIdx + 1] || p1;
+      const lat = p1[0] + (p2[0] - p1[0]) * veh.progress;
+      const lng = p1[1] + (p2[1] - p1[1]) * veh.progress;
+      return [lat, lng];
+    }
+
+    function startTelemetrySimulation() {
+      setInterval(() => {
+        if (!appState.simulationRunning) return;
+
+        liveVehicles.forEach(veh => {
+          const path = transitRoutes[veh.routeId].path;
+          const step = veh.routeId === 'AERO' ? 0.14 : 0.11;
+          veh.progress += step * veh.dir;
+
+          if (veh.progress >= 1) {
+            if (veh.segIdx < path.length - 2) {
+              veh.segIdx++;
+              veh.progress = 0;
+            } else {
+              veh.dir = -1;
+              veh.progress = 1;
+            }
+          } else if (veh.progress <= 0) {
+            if (veh.segIdx > 0) {
+              veh.segIdx--;
+              veh.progress = 1;
+            } else {
+              veh.dir = 1;
+              veh.progress = 0;
+            }
+          }
+
+          // Subtle realistic speed fluctuation
+          const baseSpeed = veh.routeId === 'LAKE' ? 21 : (veh.routeId === 'AERO' ? 45 : 32);
+          veh.speed = baseSpeed + Math.floor(Math.random() * 6) - 2;
+
+          const newPos = getInterpolatedPosition(veh);
+          const marker = appState.vehicleMarkers[veh.plate];
+          if (marker) {
+            marker.setLatLng(newPos);
+            if (marker.isPopupOpen()) {
+              marker.setPopupContent(buildVehiclePopupHTML(veh));
+            }
+          }
+        });
+      }, 1200);
+    }
+
+    function toggleSimulation() {
+      appState.simulationRunning = !appState.simulationRunning;
+      const btn = document.getElementById('sim-toggle-btn');
+      const text = document.getElementById('sim-toggle-text');
+      if (appState.simulationRunning) {
+        btn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition cursor-pointer';
+        text.textContent = 'GPS En Vivo (6 unidades)';
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-700 hover:bg-slate-800 text-white shadow-sm transition cursor-pointer';
+        text.textContent = 'Simulación Pausada';
+      }
+    }
+
+    function filterRoutes(routeKey) {
+      appState.activeRouteFilter = routeKey;
+
+      // Update filter buttons visual state
+      document.querySelectorAll('.route-filter-btn').forEach(btn => {
+        if (btn.dataset.route === routeKey) {
+          btn.classList.add('ring-2', 'ring-offset-1', 'ring-cyan-600');
+        } else {
+          btn.classList.remove('ring-2', 'ring-offset-1', 'ring-cyan-600');
+        }
+      });
+
+      // Toggle Polylines
+      Object.entries(appState.routeLayers).forEach(([id, layer]) => {
+        if (routeKey === 'all' || routeKey === id) {
+          if (!appState.map.hasLayer(layer)) layer.addTo(appState.map);
+        } else {
+          if (appState.map.hasLayer(layer)) appState.map.removeLayer(layer);
+        }
+      });
+
+      // Toggle Vehicles
+      liveVehicles.forEach(veh => {
+        const marker = appState.vehicleMarkers[veh.plate];
+        if (routeKey === 'all' || routeKey === veh.routeId) {
+          if (!appState.map.hasLayer(marker)) marker.addTo(appState.map);
+        } else {
+          if (appState.map.hasLayer(marker)) appState.map.removeLayer(marker);
+        }
+      });
+    }
+
+    function focusMapArea(area) {
+      if (!appState.map) return;
+      if (area === 'urban') appState.map.setView([-15.8402, -70.0219], 14);
+      if (area === 'lake') appState.map.setView([-15.8280, -69.9920], 13);
+      if (area === 'regional') appState.map.setView([-15.8150, -70.0250], 11);
+    }
+
+    function renderLiveVehiclesStrip() {
+      const container = document.getElementById('live-vehicles-strip');
+      container.innerHTML = liveVehicles.map(v => `
+        <button
+          onclick="locateVehicleOnMap('${v.plate}')"
+          class="flex items-center justify-between p-2 rounded-xl bg-white hover:bg-cyan-50 border border-slate-200 hover:border-cyan-300 text-left transition cursor-pointer"
+        >
+          <div>
+            <span class="font-mono font-bold text-xs text-slate-900 block">${v.plate}</span>
+            <span class="text-[10px] text-slate-500 block truncate max-w-[115px]">${v.type} • ${v.routeId}</span>
+          </div>
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${v.color}"></span>
+        </button>
+      `).join('');
+    }
+
+    function locateVehicleOnMap(plate) {
+      const marker = appState.vehicleMarkers[plate];
+      if (marker && appState.map) {
+        if (appState.activeRouteFilter !== 'all') filterRoutes('all');
+        appState.map.setView(marker.getLatLng(), 15);
+        marker.openPopup();
+      }
+    }
+
+    function quickReportVehicle(plate) {
+      const input = document.getElementById('report-plate-input');
+      const select = document.getElementById('report-plate-select');
+      input.value = plate;
+      select.value = plate;
+      input.focus();
+      showToast(`Unidad ${plate} cargada en el formulario de fiscalización.`, 'info');
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. MODULE 1: OFFICIAL FARE CALCULATOR & CITIZEN FISCALIZATION
+    // -------------------------------------------------------------------------
+    function updateFareCalculator() {
+      const route = document.getElementById('fare-route-select').value;
+      const paxSelect = document.getElementById('fare-passenger-select');
+
+      // Smart sync when user picks airport or boat route
+      if (route === 'airport' && !['airport_shuttle'].includes(paxSelect.value)) {
+        paxSelect.value = 'airport_shuttle';
+      } else if (route === 'lake_uros' && !['boat_uros'].includes(paxSelect.value)) {
+        paxSelect.value = 'boat_uros';
+      } else if ((route === 'urban_18' || route === 'urban_22') && ['airport_shuttle', 'boat_uros'].includes(paxSelect.value)) {
+        paxSelect.value = 'adult';
+      }
+
+      const paxType = paxSelect.value;
+      const fareDisplay = document.getElementById('fare-amount-display');
+      const descDisplay = document.getElementById('fare-desc-display');
+      const codeDisplay = document.getElementById('fare-ticket-code');
+      const warningBox = document.getElementById('fare-warning-box');
+
+      const config = {
+        adult: {
+          price: 'S/ 1.00',
+          desc: 'Tarifa urbana oficial aprobada (Ord. 106-2026)',
+          code: 'URB-106',
+          warn: '¡No aceptes cobros informales de <strong>S/ 1.50</strong>! La tarifa urbana oficial es S/ 1.00 en todo el recorrido.'
+        },
+        university: {
+          price: 'S/ 0.50',
+          desc: 'Medio Pasaje Universitario / Instituto (Ley 26271)',
+          code: 'UNI-50',
+          warn: 'Válido con carné universitario o de instituto vigente. Negarlo es sancionado por <strong>Indecopi</strong>.'
+        },
+        school: {
+          price: 'S/ 0.50',
+          desc: 'Medio Pasaje Escolar (Lunes a Viernes)',
+          code: 'ESC-50',
+          warn: 'Tarifa social protegida de S/ 0.50. Reporta cualquier negativa o maltrato escolar.'
+        },
+        airport_shuttle: {
+          price: 'S/ 6.00',
+          desc: 'Tarifa Integrada Lanzadera Juliaca ↔ Puno Centro',
+          code: 'AERO-06',
+          warn: 'Incluye equipaje de mano y conexión sincronizada hacia Plaza de Armas y Puerto Muelle.'
+        },
+        boat_uros: {
+          price: 'S/ 15.00',
+          desc: 'Embarque Oficial Muelle Flotante ↔ Islas Uros (Ida/Vuelta)',
+          code: 'UROS-15',
+          warn: 'Tarifa regulada DIRCETUR / Capitanía. Incluye chaleco salvavidas y seguro de pasajero.'
+        }
+      };
+
+      const selected = config[paxType];
+      fareDisplay.textContent = selected.price;
+      descDisplay.textContent = selected.desc;
+      codeDisplay.textContent = selected.code;
+      warningBox.innerHTML = `
+        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-400"></i>
+        <span>${selected.warn}</span>
+      `;
+      lucide.createIcons();
+    }
+
+    function syncPlateInput(val) {
+      if (val) {
+        document.getElementById('report-plate-input').value = val;
+      }
+    }
+
+    function submitCitizenReport(event) {
+      event.preventDefault();
+      const plateRaw = document.getElementById('report-plate-input').value.trim().toUpperCase();
+      const infractionType = document.getElementById('report-infraction-type').value;
+
+      if (!plateRaw) return;
+
+      // Match route/company if known plate
+      const knownVeh = liveVehicles.find(v => v.plate === plateRaw);
+      const routeLabel = knownVeh
+        ? `${transitRoutes[knownVeh.routeId].name.split('(')[0].trim()} • ${knownVeh.company}`
+        : 'Transporte Urbano Puno • Unidad Reportada';
+
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const ticketId = `DEN-2026-${Math.floor(420 + Math.random() * 570)}`;
+
+      const newIncident = {
+        id: ticketId,
+        time: timeStr,
+        plate: plateRaw,
+        route: routeLabel,
+        type: infractionType,
+        status: 'Pendiente'
+      };
+
+      // Prepend to state
+      appState.incidents.unshift(newIncident);
+
+      // Update Municipal views & charts immediately
+      renderMunicipalIncidents();
+      updateMunicipalKPIs();
+      updateIncidentsBarChart();
+
+      // Reset form
+      document.getElementById('citizen-report-form').reset();
+
+      showToast(
+        `Denuncia registrada (${ticketId}) contra placa ${plateRaw}. Enviada al Centro de Control Municipal.`,
+        'success'
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. MODULE 2: INTERMODAL CORRIDOR & TITICACA PLANNER
+    // -------------------------------------------------------------------------
+    function calculateIntermodalRoute() {
+      const originKey = document.getElementById('intermodal-origin').value;
+      const destKey = document.getElementById('intermodal-dest').value;
+      const paxCount = parseInt(document.getElementById('intermodal-pax').value, 10);
+
+      const origins = {
+        airport: 'Aeropuerto Inca Manco Cápac (Juliaca)',
+        terminal: 'Terminal Terrestre Puno',
+        plaza: 'Plaza de Armas Puno'
+      };
+
+      const routesMatrix = {
+        uros: {
+          title: 'Islas Flotantes de los Uros',
+          duration: originKey === 'airport' ? '1h 45m' : '45 min',
+          unitPrice: originKey === 'airport' ? 21.00 : 16.00,
+          segments: [
+            ...(originKey === 'airport' ? [{
+              step: 'Tramo 1 • Bus Lanzadera Sincronizado',
+              detail: 'Aeropuerto Juliaca (Puerta 2) → Puerto Muelle Puno • Salida 25 min post-vuelo LA2091',
+              time: '55 min',
+              cost: 'S/ 6.00 / pax',
+              icon: 'bus'
+            }] : [{
+              step: 'Tramo 1 • Corredor Urbano Línea 22',
+              detail: `${origins[originKey]} → Puerto Muelle Puno (Carril Preferencial Av. La Torre)`,
+              time: '12 min',
+              cost: 'S/ 1.00 / pax',
+              icon: 'bus'
+            }]),
+            {
+              step: 'Tramo 2 • Embarque Muelle Flotante Modular',
+              detail: 'Pasarela flotante de 200m adaptada a nivel actual (-0.42m) • Control Capitanía',
+              time: '8 min',
+              cost: 'Incluido',
+              icon: 'anchor'
+            },
+            {
+              step: 'Tramo 3 • Lancha Ecológica Bahía Interior',
+              detail: 'Canal navegable señalado → Islas Flotantes de los Uros (Ida y Vuelta)',
+              time: '25 min',
+              cost: 'S/ 15.00 / pax',
+              icon: 'ship'
+            }
+          ]
+        },
+        sillustani: {
+          title: 'Complejo Arqueológico Sillustani',
+          duration: originKey === 'airport' ? '55 min' : '1h 05m',
+          unitPrice: 12.00,
+          segments: [
+            {
+              step: 'Tramo 1 • Corredor Turístico Quechua',
+              detail: `${origins[originKey]} → Desvío Atuncolla / Laguna Umayo`,
+              time: originKey === 'airport' ? '40 min' : '50 min',
+              cost: 'S/ 10.00 / pax',
+              icon: 'bus'
+            },
+            {
+              step: 'Tramo 2 • Última Milla Alimentadora',
+              detail: 'Van empadronada Atuncolla → Explanada Chullpas de Sillustani',
+              time: '15 min',
+              cost: 'S/ 2.00 / pax',
+              icon: 'navigation'
+            }
+          ]
+        },
+        chucuito: {
+          title: 'Chucuito - Templo de la Fertilidad',
+          duration: originKey === 'airport' ? '1h 30m' : '30 min',
+          unitPrice: originKey === 'airport' ? 14.00 : 8.00,
+          segments: [
+            ...(originKey === 'airport' ? [{
+              step: 'Tramo 1 • Lanzadera Aeropuerto → Puno',
+              detail: 'Aeropuerto Juliaca → Terminal Zonal Sur Puno',
+              time: '55 min',
+              cost: 'S/ 6.00 / pax',
+              icon: 'bus'
+            }] : []),
+            {
+              step: 'Tramo Final • Corredor Turístico Aymara',
+              detail: 'Puno → Plaza de Chucuito / Inca Uyo (Frecuencia cada 20 min)',
+              time: '30 min',
+              cost: 'S/ 8.00 / pax',
+              icon: 'compass'
+            }
+          ]
+        },
+        capachica: {
+          title: 'Península de Capachica / Llachón',
+          duration: originKey === 'airport' ? '1h 40m' : '1h 25m',
+          unitPrice: 14.00,
+          segments: [
+            {
+              step: 'Tramo 1 • Ruta Alimentadora Turismo Rural',
+              detail: `${origins[originKey]} → Distrito de Capachica`,
+              time: '1h 00m',
+              cost: 'S/ 9.00 / pax',
+              icon: 'bus'
+            },
+            {
+              step: 'Tramo 2 • Conexión Comunitaria Llachón',
+              detail: 'Movilidad rural programada con tarifa fija hasta mirador del Titicaca',
+              time: '25 min',
+              cost: 'S/ 5.00 / pax',
+              icon: 'map-pin'
+            }
+          ]
+        }
+      };
+
+      const plan = routesMatrix[destKey];
+      const totalPrice = (plan.unitPrice * paxCount).toFixed(2);
+
+      const container = document.getElementById('intermodal-result-container');
+      container.innerHTML = `
+        <div class="bg-slate-50 rounded-2xl border border-slate-200 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                Itinerario Sincronizado Óptimo
+              </span>
+              <h4 class="text-lg font-extrabold text-slate-900 mt-1">
+                ${origins[originKey]} → ${plan.title}
+              </h4>
+            </div>
+
+            <div class="flex items-center gap-4">
+              <div class="text-right">
+                <span class="text-[11px] text-slate-500 block">Tiempo Total</span>
+                <span class="text-base font-extrabold text-slate-900">${plan.duration}</span>
+              </div>
+              <div class="text-right">
+                <span class="text-[11px] text-slate-500 block">Costo Unificado (${paxCount} pax)</span>
+                <span class="text-xl font-extrabold font-mono text-cyan-700">S/ ${totalPrice}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Visual Step-by-Step Timeline -->
+          <div class="mt-4 space-y-3">
+            ${plan.segments.map((seg, idx) => `
+              <div class="flex items-start gap-3.5 bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-xs">
+                <div class="w-8 h-8 rounded-xl bg-cyan-600 text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                  0${idx + 1}
+                </div>
+                <div class="flex-1">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h5 class="text-xs sm:text-sm font-bold text-slate-900">${seg.step}</h5>
+                    <div class="flex items-center gap-2 text-xs">
+                      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">${seg.time}</span>
+                      <span class="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 font-mono font-bold">${seg.cost}</span>
+                    </div>
+                  </div>
+                  <p class="text-xs text-slate-600 mt-1">${seg.detail}</p>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+            <p class="text-xs text-slate-500">
+              * Incluye garantía de transbordo y tarifa plana sin recargos informales.
+            </p>
+            <button
+              onclick="openIntermodalPassModal('${origins[originKey]}', '${plan.title}', '${plan.duration}', 'S/ ${totalPrice}', ${paxCount})"
+              class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700 text-white font-bold text-xs sm:text-sm shadow-md flex items-center gap-2 transition cursor-pointer"
+            >
+              <i data-lucide="qr-code" class="w-4 h-4"></i>
+              <span>Reservar Pase Único Intermodal</span>
+            </button>
+          </div>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function openIntermodalPassModal(origin, dest, duration, price, paxCount) {
+      document.getElementById('pass-code').textContent = `TR360-${Math.floor(1000 + Math.random() * 9000)}`;
+      document.getElementById('pass-origin').textContent = origin;
+      document.getElementById('pass-dest').textContent = dest;
+      document.getElementById('pass-duration').textContent = duration;
+      document.getElementById('pass-price').textContent = price;
+      document.getElementById('pass-pax').textContent = `${paxCount} ${paxCount === 1 ? 'Pasajero' : 'Pasajeros'}`;
+
+      document.getElementById('intermodal-pass-modal').classList.remove('hidden');
+      lucide.createIcons();
+      showToast('Pase Único Intermodal QR generado con éxito.', 'success');
+    }
+
+    function closePassModal() {
+      document.getElementById('intermodal-pass-modal').classList.add('hidden');
+    }
+
+    function renderIntermodalSchedule() {
+      const tbody = document.getElementById('intermodal-schedule-body');
+      tbody.innerHTML = appState.schedules.map(item => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="py-3.5 px-4 font-bold text-slate-900">${item.unit}</td>
+          <td class="py-3.5 px-4 text-slate-700">${item.corridor}</td>
+          <td class="py-3.5 px-4 font-mono font-bold text-cyan-700">${item.time}</td>
+          <td class="py-3.5 px-4">
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+              ${item.sync}
+            </span>
+          </td>
+          <td class="py-3.5 px-4 font-mono font-bold text-slate-900">${item.fare}</td>
+          <td class="py-3.5 px-4">
+            <span class="font-bold ${item.seats <= 3 ? 'text-amber-600' : 'text-emerald-600'}">
+              ${item.seats} asientos
+            </span>
+          </td>
+          <td class="py-3.5 px-4 text-right">
+            <button
+              onclick="reserveScheduleSeat('${item.id}')"
+              ${item.seats === 0 ? 'disabled' : ''}
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                item.seats === 0
+                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  : 'bg-cyan-600 hover:bg-cyan-700 text-white shadow-xs'
+              }"
+            >
+              ${item.seats === 0 ? 'Agotado' : 'Reservar Cupo'}
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function reserveScheduleSeat(schedId) {
+      const sched = appState.schedules.find(s => s.id === schedId);
+      if (sched && sched.seats > 0) {
+        sched.seats--;
+        renderIntermodalSchedule();
+        showToast(`Cupo reservado en ${sched.unit} (Salida ${sched.time}).`, 'success');
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. MODULE 3: MUNICIPAL CONTROL CENTER & ANALYTICS (CHART.JS)
+    // -------------------------------------------------------------------------
+    function renderMunicipalIncidents() {
+      const tbody = document.getElementById('municipal-incidents-body');
+      const filtered = appState.incidents.filter(inc => {
+        if (appState.incidentFilter === 'all') return true;
+        return inc.status === appState.incidentFilter;
+      });
+
+      tbody.innerHTML = filtered.map(inc => {
+        const isPending = inc.status === 'Pendiente';
+        return `
+          <tr class="hover:bg-slate-50 transition ${inc.id.startsWith('GEO-') ? 'bg-red-50/60' : ''}">
+            <td class="py-3 px-4 font-mono font-bold text-xs text-slate-900">${inc.id}</td>
+            <td class="py-3 px-4 font-mono text-xs text-slate-500">${inc.time}</td>
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-mono font-bold text-xs">
+                ${inc.plate}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-xs text-slate-700 font-medium">${inc.route}</td>
+            <td class="py-3 px-4 text-xs font-semibold text-slate-900">${inc.type}</td>
+            <td class="py-3 px-4">
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                isPending
+                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                  : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+              }">
+                ${isPending ? '⏳ Pendiente' : '✅ Acta Emitida'}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right">
+              ${
+                isPending
+                  ? `<button
+                      onclick="sanctionIncident('${inc.id}')"
+                      class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                    >
+                      Emitir Acta / Sancionar
+                    </button>`
+                  : `<span class="text-xs font-semibold text-slate-400">Sanción Notificada</span>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function filterIncidents(status) {
+      appState.incidentFilter = status;
+      const buttons = {
+        'all': document.getElementById('inc-filter-all'),
+        'Pendiente': document.getElementById('inc-filter-pending'),
+        'Acta Emitida': document.getElementById('inc-filter-sanctioned')
+      };
+
+      Object.entries(buttons).forEach(([key, btn]) => {
+        if (key === status) {
+          btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-white cursor-pointer';
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer';
+        }
+      });
+
+      renderMunicipalIncidents();
+    }
+
+    function sanctionIncident(id) {
+      const incident = appState.incidents.find(i => i.id === id);
+      if (incident) {
+        incident.status = 'Acta Emitida';
+        renderMunicipalIncidents();
+        updateMunicipalKPIs();
+        showToast(
+          `Acta Electrónica emitida para placa ${incident.plate} (${incident.id}) bajo Ordenanza 106-2026.`,
+          'success'
+        );
+      }
+    }
+
+    function updateMunicipalKPIs() {
+      const total = appState.incidents.length;
+      const pending = appState.incidents.filter(i => i.status === 'Pendiente').length;
+
+      document.getElementById('kpi-total-reports').textContent = total;
+      document.getElementById('kpi-pending-reports').textContent = `${pending} pendientes de acta`;
+      document.getElementById('kpi-peripheral-compliance').textContent = `${appState.peripheralCompliance}%`;
+      document.getElementById('nav-incident-badge').textContent = pending;
+    }
+
+    function renderFleetCompliance() {
+      const container = document.getElementById('fleet-compliance-list');
+      container.innerHTML = appState.fleets.map(f => `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h5 class="text-xs font-bold text-slate-900">${f.name}</h5>
+              <span class="text-[11px] text-slate-500">GPS: ${f.gpsSignal} • Flota: ${f.activeUnits}</span>
+            </div>
+            <button
+              onclick="sendFleetAlert('${f.name}')"
+              class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 text-[11px] font-bold transition cursor-pointer shrink-0"
+            >
+              Enviar Alerta a Unidad
+            </button>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] font-semibold mb-1">
+              <span class="text-slate-600">Adherencia a Ruta Oficial</span>
+              <span class="text-slate-900">${f.adherence}%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div class="${f.color} h-full rounded-full transition-all duration-500" style="width:${f.adherence}%"></div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function sendFleetAlert(fleetName) {
+      showToast(`Aviso de fiscalización GPS transmitido a terminales de ${fleetName}.`, 'info');
+    }
+
+    function initOrResizeCharts() {
+      const barCtx = document.getElementById('incidentsBarChart');
+      const lineCtx = document.getElementById('demandLineChart');
+      if (!barCtx || !lineCtx) return;
+
+      if (!appState.charts.bar) {
+        appState.charts.bar = new Chart(barCtx, {
+          type: 'bar',
+          data: {
+            labels: ['Cobro > S/1', 'Recorte Ruta', 'Medio Pasaje', 'Velocidad'],
+            datasets: [{
+              label: 'Reportes',
+              data: getInfractionCounts(),
+              backgroundColor: ['#f59e0b', '#ef4444', '#0891b2', '#6366f1'],
+              borderRadius: 8
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false }
+            },
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 2, font: { size: 11 } } },
+              x: { ticks: { font: { size: 10 } } }
+            }
+          }
+        });
+      } else {
+        updateIncidentsBarChart();
+        appState.charts.bar.resize();
+      }
+
+      if (!appState.charts.line) {
+        appState.charts.line = new Chart(lineCtx, {
+          type: 'line',
+          data: {
+            labels: ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00'],
+            datasets: [
+              {
+                label: 'Urbano (Puno)',
+                data: [420, 980, 610, 790, 860, 720, 940],
+                borderColor: '#2563eb',
+                backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                fill: true,
+                tension: 0.35
+              },
+              {
+                label: 'Corredor Turístico',
+                data: [110, 340, 490, 410, 530, 380, 210],
+                borderColor: '#0891b2',
+                backgroundColor: 'rgba(8, 145, 178, 0.12)',
+                fill: true,
+                tension: 0.35
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } }
+            },
+            scales: {
+              y: { beginAtZero: true, ticks: { font: { size: 10 } } },
+              x: { ticks: { font: { size: 10 } } }
+            }
+          }
+        });
+      } else {
+        appState.charts.line.resize();
+      }
+    }
+
+    function getInfractionCounts() {
+      // Base 7-day history + live incidents in state
+      let overcharge = 11;
+      let routeCut = 8;
+      let halfFare = 9;
+      let speed = 5;
+
+      appState.incidents.forEach(inc => {
+        if (inc.type.includes('Cobro')) overcharge++;
+        else if (inc.type.includes('Recorte')) routeCut++;
+        else if (inc.type.includes('medio')) halfFare++;
+        else speed++;
+      });
+
+      return [overcharge, routeCut, halfFare, speed];
+    }
+
+    function updateIncidentsBarChart() {
+      if (appState.charts.bar) {
+        appState.charts.bar.data.datasets[0].data = getInfractionCounts();
+        appState.charts.bar.update();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. TAB SWITCHING, HACKATHON DEMO ALERT & MODALS
+    // -------------------------------------------------------------------------
+    function switchView(tabName) {
+      appState.activeTab = tabName;
+
+      // Hide all views
+      ['citizen', 'intermodal', 'municipal'].forEach(key => {
+        const el = document.getElementById(`view-${key}`);
+        const btn = document.getElementById(`tab-btn-${key}`);
+        if (key === tabName) {
+          el.classList.remove('hidden');
+          btn.className = 'role-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer bg-cyan-600 text-white shadow-md shadow-cyan-950/50';
+        } else {
+          el.classList.add('hidden');
+          btn.className = 'role-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer text-slate-300 hover:text-white hover:bg-white/10';
+        }
+      });
+
+      // Fix Leaflet map container sizing when returning to Citizen view
+      if (tabName === 'citizen' && appState.map) {
+        setTimeout(() => appState.map.invalidateSize(), 120);
+      }
+
+      // Initialize or resize Chart.js instances when opening Municipal Control Center
+      if (tabName === 'municipal') {
+        setTimeout(() => initOrResizeCharts(), 80);
+      }
+    }
+
+    function triggerHackathonDemoAlert() {
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const geoId = `GEO-2026-${Math.floor(800 + Math.random() * 199)}`;
+
+      // Inject automatic Geofence Breach incident
+      appState.incidents.unshift({
+        id: geoId,
+        time: timeStr,
+        plate: 'Z4B-782',
+        route: 'Línea 18 • Emp. 18 de Febrero (Geocerca Norte)',
+        type: 'Recorte de ruta (no sube a Alto Puno/Salcedo)',
+        status: 'Pendiente'
+      });
+
+      // Update peripheral compliance metric
+      appState.peripheralCompliance = Math.max(72, appState.peripheralCompliance - 3);
+      appState.fleets[0].adherence = Math.max(68, appState.fleets[0].adherence - 4);
+
+      renderMunicipalIncidents();
+      renderFleetCompliance();
+      updateMunicipalKPIs();
+      updateIncidentsBarChart();
+
+      // Show prominent red alert banner at top
+      const banner = document.getElementById('geofence-alert-banner');
+      document.getElementById('geofence-alert-text').textContent =
+        `Unidad Z4B-782 (Línea 18) retornó prematuramente sin subir a Alto Puno (${geoId}).`;
+      banner.classList.remove('hidden');
+
+      // Highlight vehicle on map if on citizen view
+      if (appState.activeTab === 'citizen' && appState.vehicleMarkers['Z4B-782']) {
+        appState.map.setView([-15.8235, -70.0310], 14);
+        appState.vehicleMarkers['Z4B-782'].openPopup();
+      }
+
+      showToast('¡Simulación Hackathon activada! Alerta GPS de recorte en Alto Puno enviada al Centro de Control.', 'error');
+    }
+
+    function dismissAlertBanner() {
+      document.getElementById('geofence-alert-banner').classList.add('hidden');
+    }
+
+    function openPitchModal() {
+      document.getElementById('pitch-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closePitchModal() {
+      document.getElementById('pitch-modal').classList.add('hidden');
+    }
+
+    // Non-blocking Toast Notification Helper (Replaces alert())
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+
+      const styles = {
+        success: 'bg-slate-900 border-emerald-500 text-white',
+        error: 'bg-red-700 border-amber-300 text-white',
+        info: 'bg-titicaca-900 border-cyan-400 text-white'
+      };
+
+      toast.className = `pointer-events-auto p-3.5 rounded-2xl border-l-4 shadow-xl text-xs font-medium flex items-start gap-2.5 transition-all duration-300 ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <span class="mt-0.5 text-sm">${type === 'success' ? '✅' : type === 'error' ? '🚨' : '📡'}</span>
+        <div class="flex-1 leading-relaxed">${message}</div>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 4500);
+    }
+  </script>
+</body>
+</html>
