@@ -101,12 +101,9 @@ Frontend (React/Vue + Leaflet)  ⇄  API REST (Node/Express o FastAPI)  ⇄  Pos
 
 ---
 
-## 6. Prompts mejorados (versiones cortas)
+## 6. Historial de Prompts
 
 ### Prompt 1 — Definir el enfoque
-**Original:** *"se me da la problematización del transporte en la región de Puno en Perú, en el contexto actual, en qué te enfocarías en solucionar, mejorar la conectividad en puntos o recorridos turísticos o qué más me propones"*
-
-**Mejorado:**
 ```
 Problemática: transporte en la región Puno (Perú), contexto actual.
 Compara 3-4 enfoques de solución (p. ej. turismo intermodal, fiscalización urbana,
@@ -114,16 +111,14 @@ transporte rural, plataforma digital) y recomienda uno, con pros, contras y viab
 ```
 
 ### Prompt 2 — Generar la solución
-**Original:** *"se me da la problemática transporte en la región de Puno, dame una solución, con su problemática y todo, debo generar una solución en dos horas, una implementación completa y funcional"*
 
-**Mejorado:**
 ```
-Concurso de vibe coding (Ing. de Sistemas). Tema: transporte en la región Puno.
+Tema: transporte en la región Puno.
 Entrégame: problemática, objetivos, solución y una implementación funcional
 que pueda construir en 2 horas.
 ```
 
-### Prompt 3 — Convertirlo en proyecto real (el que necesitas ahora)
+### Prompt 3 — Convertirlo en proyecto real 
 ```
 Convierte TitiRuta 360 (HTML de un solo archivo) en un proyecto de software real:
 - Backend: API REST + base de datos + WebSocket para GPS simulado.
@@ -135,7 +130,7 @@ Estructura por carpetas, datos semilla, README con instalación y modo demo.
 Entrega el código archivo por archivo.
 ```
 
-### Prompt 4 — Mejorar por partes (más efectivo que pedir todo de una vez)
+### Prompt 4 — Mejorar por partes 
 ```
 Dame solo el backend de TitiRuta 360: modelo de datos, endpoints y simulador de GPS.
 ```
@@ -146,8 +141,4 @@ Ahora el frontend, consumiendo esa API: [módulo]. Incluye validaciones y estado
 Agrega QR y exportación a PDF para pases, denuncias y actas.
 ```
 
-### Consejos para prompts
-1. **Una tarea por prompt** y encadénalas (backend → frontend → extras).
-2. **Indica el stack** que quieres (p. ej. React + Node + PostgreSQL) para evitar resultados de un solo archivo.
-3. **Lista las funciones obligatorias** (QR, PDF, cálculos) para que no se pierdan entre versiones.
-4. **Pide un formato de salida** concreto: estructura de carpetas y código por archivo.
+
